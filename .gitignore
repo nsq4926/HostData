@@ -256,3 +256,7 @@ _deps/
 # DEM owns an optional capture store; this is source, not generated artifacts.
 !/src/go/plugin/dem/synthetic/artifacts/
 !/src/go/plugin/dem/synthetic/artifacts/**
+
+# HostData fork build/install scripts (keep; root patterns above ignore *.sh)
+!packaging/hostdata/compile.sh
+!packaging/hostdata/install.sh
