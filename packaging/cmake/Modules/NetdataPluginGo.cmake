@@ -20,17 +20,8 @@ if(ENABLE_PLUGIN_GO)
             COMPONENT plugin-go
             DESTINATION ${PLUGINS_DEST})
 
-    if (OS_WINDOWS)
-        set(SNMP_TRAP_PROFILE_GEN_BIN snmp-trap-profile-gen.exe)
-    else()
-        set(SNMP_TRAP_PROFILE_GEN_BIN snmp-trap-profile-gen)
-    endif()
-
-    add_go_target(snmp_trap_profile_gen ${SNMP_TRAP_PROFILE_GEN_BIN} src/go cmd/snmptrapprofilegen)
-
-    install(PROGRAMS ${CMAKE_BINARY_DIR}/${SNMP_TRAP_PROFILE_GEN_BIN}
-            COMPONENT plugin-go
-            DESTINATION ${PLUGINS_DEST})
+    # HostData: the SNMP trap profile generator is not needed in the lite build.
+    # (Kept out of the build/install to save ~10 MB and Go compile time.)
 
     # Build and install nd-mcp (stdio-golang bridge) exactly like go.d.plugin
     if(ENABLE_ND_MCP)

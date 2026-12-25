@@ -1,0 +1,17 @@
+[Unit]
+Description=HostData Web UI and API gateway
+Documentation=https://github.com/nsq4926/HostData
+After=network.target hostdata.service coolercontrold.service
+Wants=hostdata.service
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=-/etc/hostdata/hostdata-web.env
+ExecStart=/opt/hostdata/usr/sbin/hostdata-web
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

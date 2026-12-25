@@ -8,7 +8,7 @@
 
 include_guard()
 
-if(ENABLE_PLUGIN_GO AND OS_LINUX)
+if(ENABLE_PLUGIN_GO AND ENABLE_PLUGIN_OTEL AND OS_LINUX)
     add_go_target(otelcol-plugin otelcol.plugin src/go cmd/otelcolplugin)
     # add_go_target tracks only Go sources; rebuild when the embedded files change too.
     add_custom_command(OUTPUT otelcol.plugin APPEND DEPENDS

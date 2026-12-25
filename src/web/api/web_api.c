@@ -135,6 +135,14 @@ void web_client_ensure_proper_authorization(struct web_client *w) {
 #else
     if(w->user_auth.method == USER_AUTH_METHOD_NONE) {
         bool bearer_protected = netdata_bearer_protection_is_enabled();
+        // HostData runs on a trusted local network behind its own gateway.
+        // Local API and Function access (logs, processes, sensors, ...) must
+        // work without a Netdata Cloud sign-in, so treat unauthenticated
+        // direct requests as full-access local clients.
+        if(!bearer_protected) {
+            web_client_set_permissions(w, HTTP_ACCESS_ALL, HTTP_USER_ROLE_ADMIN, USER_AUTH_METHOD_GOD);
+            return;
+        }
         web_client_set_permissions(
             w,
             bearer_protected ? HTTP_ACCESS_NONE : HTTP_ACCESS_ANONYMOUS_DATA,

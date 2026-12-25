@@ -143,7 +143,8 @@ const struct netdata_static_thread static_threads_common[] = {
         .name = "ACLK_MAIN",
         .config_section = NULL,
         .config_name = NULL,
-        .enabled = 1,
+        // HostData is local-only: never connect to Netdata Cloud / ACLK.
+        .enabled = 0,
         .thread = NULL,
         .init_routine = NULL,
         .start_routine = aclk_main

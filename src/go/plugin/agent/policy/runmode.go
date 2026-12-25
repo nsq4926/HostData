@@ -11,11 +11,13 @@ type RunModePolicy struct {
 }
 
 // Agent returns the shared defaults for long-lived agent processes.
+// HostData Lite disables go.d runtime self-monitoring charts and service
+// discovery: its three collectors are all configured statically.
 func Agent(isTerminal bool) RunModePolicy {
 	return RunModePolicy{
 		IsTerminal:             isTerminal,
 		AutoEnableDiscovered:   isTerminal,
-		EnableServiceDiscovery: !isTerminal,
-		EnableRuntimeCharts:    !isTerminal,
+		EnableServiceDiscovery: false,
+		EnableRuntimeCharts:    false,
 	}
 }

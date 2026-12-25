@@ -85,7 +85,9 @@ func defaultCachestatLegacyConfig() CachestatLegacyConfig {
 		PidTableSize:   cachestatDefaultPIDTableSize,
 		MapsPerCore:    true,
 		ObjectFlavor:   cachestatDefaultObjectFlavor,
-		Enabled:        true,
+		// HostData Lite: cachestat is optional and off by default to avoid
+		// hundreds of per-process page-cache charts. Apps/socket eBPF stay on.
+		Enabled:        false,
 		AppsEnabled:    false,
 		CgroupsEnabled: false,
 		AppsLevel:      0, // NETDATA_APPS_LEVEL_REAL_PARENT — matches stock cachestat.conf default

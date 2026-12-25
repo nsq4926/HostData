@@ -1,0 +1,23 @@
+[Unit]
+Description=HostData Lite monitoring agent (trimmed Netdata)
+Documentation=https://github.com/nsq4926/HostData
+After=network.target systemd-tmpfiles-setup.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=netdata
+ExecStart=/opt/hostdata/usr/sbin/netdata -P /run/hostdata/netdata.pid -D
+RuntimeDirectory=hostdata
+RuntimeDirectoryMode=0775
+PIDFile=/run/hostdata/netdata.pid
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+CPUSchedulingPolicy=batch
+Nice=0
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
