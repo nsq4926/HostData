@@ -40,6 +40,8 @@ export function getProcesses(sort = 'cpu', limit = 80) {
   return api(`/api/host/processes?${q.toString()}`);
 }
 
+export const getServices = () => api('/api/host/services');
+
 export const getFanOverview = () => api('/api/fan/overview');
 export const getFanProfiles = () => api('/api/fan/profiles');
 export const controlFan = (body) => api('/api/fan/control', { method: 'PUT', body });

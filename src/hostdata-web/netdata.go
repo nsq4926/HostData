@@ -332,18 +332,6 @@ func (n *Netdata) Catalog(ctx context.Context, force bool) (*Catalog, error) {
 	sort.Strings(gpuIDs)
 	add("gpu", "Intel 核显", gpuIDs)
 
-	var svcIDs []string
-	for id, c := range byID {
-		if c.Context == "systemd.service_unit_state" {
-			svcIDs = append(svcIDs, id)
-		}
-	}
-	sort.Slice(svcIDs, func(i, j int) bool {
-		return friendlyChartLabel(svcIDs[i], "", "systemd.service_unit_state") <
-			friendlyChartLabel(svcIDs[j], "", "systemd.service_unit_state")
-	})
-	add("services", "关键服务", svcIDs)
-
 	n.mu.Lock()
 	n.cat = cat
 	n.catAt = time.Now()
@@ -543,42 +531,11 @@ func friendlyChartLabel(id, fallback, context string) string {
 		return strings.TrimPrefix(id, "disk_util.") + " 利用率"
 	case strings.HasPrefix(id, "disk_await."):
 		return strings.TrimPrefix(id, "disk_await.") + " 延迟"
-	case strings.HasPrefix(id, "systemdunits_service-units.unit_"):
-		u := strings.TrimPrefix(id, "systemdunits_service-units.unit_")
-		u = strings.TrimSuffix(u, "_service_state")
-		return systemdServiceLabel(strings.ReplaceAll(u, "_", "-") + ".service")
-	case context == "systemd.service_unit_state":
-		if i := strings.Index(id, "systemd_service_unit_state_"); i >= 0 {
-			return systemdServiceLabel(id[i+len("systemd_service_unit_state_"):] + ".service")
-		}
-		return "服务状态"
 	}
 	if fallback != "" {
 		return fallback
 	}
 	return id
-}
-
-func systemdServiceLabel(unit string) string {
-	switch unit {
-	case "hostdata.service":
-		return "HostData 采集服务"
-	case "hostdata-web.service":
-		return "HostData Web 网关"
-	case "coolercontrold.service":
-		return "CoolerControl 温控服务"
-	case "tailscaled.service":
-		return "Tailscale 组网服务"
-	case "ssh.service":
-		return "SSH 远程登录"
-	case "caddy.service":
-		return "Caddy 反向代理"
-	case "systemd-journald.service":
-		return "系统日志服务"
-	case "systemd-udevd.service":
-		return "设备管理服务"
-	}
-	return unit
 }
 
 type netdataData struct {

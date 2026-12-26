@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { callFunction, getHostData } from '../api.js';
+import { callFunction } from '../api.js';
 import { usePolling } from '../hooks.js';
 import { Icon } from '../icons.jsx';
-import { latest, pickColumn, seriesOf, tableColumns, tableRows } from '../data.js';
-import { fmtLogTime, serviceStateLabel } from '../format.js';
+import { ServicesCard } from '../components/ServicesCard.jsx';
+import { pickColumn, tableColumns, tableRows } from '../data.js';
+import { fmtLogTime } from '../format.js';
 
 const RANGES = [
   { key: '15m', label: '15 分钟', sec: 900 },
@@ -46,7 +47,7 @@ function sourceOptionsFromInfo(info) {
   return src.options.map((o) => ({ id: o.id, name: sourceLabel({ id: o.id, name: o.name || o.id }), info: o.info || '' }));
 }
 
-export function Logs({ catalog, notify }) {
+export function Logs() {
   const [range, setRange] = useState(RANGES[1]);
   const [limit, setLimit] = useState(150);
   const [source, setSource] = useState('');
@@ -98,26 +99,6 @@ export function Logs({ catalog, notify }) {
   useEffect(() => {
     if (tick > 0) logsPoll.refresh();
   }, [tick]);
-
-  const serviceIds = useMemo(
-    () => (catalog?.groups?.find((g) => g.key === 'services')?.charts || []).map((c) => c.id),
-    [catalog]
-  );
-  const servicesPoll = usePolling(() => getHostData(serviceIds, 120, 2), 5000, [serviceIds.join(',')]);
-  const services = useMemo(() => {
-    const charts = catalog?.groups?.find((g) => g.key === 'services')?.charts || [];
-    return charts.map((c) => {
-      const s = seriesOf(servicesPoll.data, c.id);
-      let state = 'inactive';
-      for (const st of ['failed', 'active', 'activating', 'deactivating']) {
-        if (latest(s, st) > 0.5) {
-          state = st;
-          break;
-        }
-      }
-      return { id: c.id, label: c.label, state };
-    });
-  }, [catalog, servicesPoll.data]);
 
   const env = logsPoll.data;
   const cols = useMemo(() => tableColumns(env), [env]);
@@ -286,25 +267,13 @@ export function Logs({ catalog, notify }) {
           </div>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3>关键服务</h3>
-            <span className="sub">系统服务运行状态</span>
-          </div>
-          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {services.length === 0 && <div className="empty" style={{ padding: '18px' }}>暂无服务状态数据</div>}
-            {services.map((s) => (
-              <div key={s.id} className="svc-item" style={{ padding: '9px 11px' }}>
-                <span className={`dot ${s.state}`} />
-                <span className="name">{s.label}</span>
-                <span className="state">{serviceStateLabel(s.state)}</span>
-              </div>
-            ))}
+        <ServicesCard
+          footer={
             <div className="note" style={{ marginTop: '6px' }}>
               已移除 Netdata 云端登录限制，日志与系统函数由 HostData 本地网关直接访问采集服务。
             </div>
-          </div>
-        </div>
+          }
+        />
       </div>
     </>
   );

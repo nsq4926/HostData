@@ -3,6 +3,7 @@ import { getFanOverview, getHostData } from '../api.js';
 import { usePolling } from '../hooks.js';
 import { TimeChart } from '../components/Chart.jsx';
 import { Ring } from '../components/Ring.jsx';
+import { ServicesCard } from '../components/ServicesCard.jsx';
 import { Icon } from '../icons.jsx';
 import {
   allDimsExcept,
@@ -20,7 +21,6 @@ import {
   fmtUnits,
   fmtUptime,
   pctTone,
-  serviceStateLabel,
   tempTone,
 } from '../format.js';
 
@@ -67,7 +67,6 @@ function buildChartIDs(catalog) {
   addGroup('disk_space');
   addGroup('gpu');
   addGroup('nvme');
-  addGroup('services');
   return ids;
 }
 
@@ -279,19 +278,6 @@ export function Overview({ catalog, theme, navigate }) {
         { label: '空闲', points: extract(ramS, 'free').map(([t, v]) => [t, v == null ? null : v / 1024]), color: PALETTE[1] },
       ]
     : [];
-
-  // Services
-  const services = chartMeta(catalog, 'services').map((c) => {
-    const s = S(c.id);
-    let state = 'inactive';
-    for (const st of ['failed', 'active', 'activating', 'deactivating']) {
-      if (latest(s, st) > 0.5) {
-        state = st;
-        break;
-      }
-    }
-    return { id: c.id, label: c.label, state };
-  });
 
   const host = catalog?.host;
   const rangeControl = (
@@ -591,22 +577,7 @@ export function Overview({ catalog, theme, navigate }) {
           </div>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3>关键服务</h3>
-            <span className="sub">{services.length} 个</span>
-          </div>
-          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {services.length === 0 && <div className="empty" style={{ padding: '18px' }}>暂无服务状态</div>}
-            {services.map((s) => (
-              <div key={s.id} className="svc-item" style={{ padding: '9px 11px' }}>
-                <span className={`dot ${s.state}`} />
-                <span className="name">{s.label}</span>
-                <span className="state">{serviceStateLabel(s.state)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ServicesCard />
       </div>
     </>
   );

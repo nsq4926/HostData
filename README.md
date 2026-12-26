@@ -12,6 +12,7 @@ It is designed for one trusted LAN host—not as a general replacement for upstr
 - **Fan control in the same page**: automatic curve editor, manual duty control, firmware/BIOS-auto reset, and live RPM/PWM/temperature display.
 - **Lightweight by construction**: official dashboard, Netdata Cloud/ACLK, OTel, DEM, ML, StatsD, Python/Charts collectors and unneeded plugins are disabled or removed.
 - **Keeps what this host needs**: systemd journal logs, eBPF (apps/socket/OOM, without cachestat chart bloat), Intel iGPU, NVMe, trusted temperatures, per-process resource usage.
+- **Automatic service and port discovery**: systemd services, Docker containers and non-systemd listeners are discovered on the host; the UI shows their ports, collapses OS system services by default, and opens detected web UIs in one click.
 - **Fast initial load**: embedded Preact SPA is ~53 KB JavaScript + ~6 KB CSS gzipped; no 49 MB dashboard bundle.
 - **Hardware-aware filtering**: bogus NCT6793D sensor channels are filtered by `sensors3.conf`; only `fan2`/`pwm2` and trusted temperature sources are used.
 
@@ -48,7 +49,7 @@ hostdata-web  (Go single binary, embeds UI)
 
 - Unauthenticated local requests receive full function access, removing the Netdata Cloud SSO requirement for `processes`, `systemd-journal`, `sensors`, etc.
 - ACLK/Cloud thread disabled; official dashboard not built.
-- Go plugin registry trimmed to `intelgpu`, `nvme`, and `systemdunits`; go.d runtime charts and service discovery disabled.
+- Go plugin registry trimmed to `intelgpu` and `nvme`; go.d runtime charts and service discovery disabled.
 - OTEL plugin and SNMP trap profile generator are not built or installed.
 - `debugfs.plugin` prefers the user `sensors3.conf`; eBPF Go cachestat is off by default while apps/socket/OOM remain available.
 - Plugin capabilities/setuid and file permissions follow the Debian package layout.
@@ -57,7 +58,7 @@ hostdata-web  (Go single binary, embeds UI)
 
 ```text
 packaging/hostdata/        Build, install, systemd units, configs, token setup, docs
-src/hostdata-web/          Go gateway (main.go, netdata.go, fan.go, static.go)
+src/hostdata-web/          Go gateway (main.go, netdata.go, services.go, fan.go, static.go)
   ui/                      Preact + Vite + uPlot Chinese SPA
 src/collectors/...         Netdata fork patches
 src/web/api/web_api.c      Local no-login function access

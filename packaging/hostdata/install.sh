@@ -72,7 +72,7 @@ done
 # Remove stock go.d collector configs for collectors that were trimmed out.
 if [ -d "$PREFIX/usr/lib/netdata/conf.d/go.d" ]; then
   find "$PREFIX/usr/lib/netdata/conf.d/go.d" -maxdepth 1 -type f -name '*.conf' \
-    ! -name 'intelgpu.conf' ! -name 'nvme.conf' ! -name 'systemdunits.conf' -delete
+    ! -name 'intelgpu.conf' ! -name 'nvme.conf' -delete
 fi
 
 echo "==> Installing HostData configuration"
@@ -80,9 +80,9 @@ install -d -m 0755 "$PREFIX/etc/netdata/go.d"
 install -m 0644 "$HERE/netdata.conf" "$PREFIX/etc/netdata/netdata.conf"
 install -m 0644 "$HERE/sensors3.conf" "$PREFIX/etc/netdata/sensors3.conf"
 install -m 0644 "$HERE/ebpf.d.conf" "$PREFIX/etc/netdata/ebpf.d.conf"
-install -m 0644 "$HERE/systemdunits.conf" "$PREFIX/etc/netdata/go.d/systemdunits.conf"
 install -m 0644 "$HERE/intelgpu.conf" "$PREFIX/etc/netdata/go.d/intelgpu.conf"
 install -m 0644 "$HERE/nvme.conf" "$PREFIX/etc/netdata/go.d/nvme.conf"
+rm -f "$PREFIX/etc/netdata/go.d/systemdunits.conf"
 install -d -m 0775 "$PREFIX/var/cache/netdata" "$PREFIX/var/lib/netdata" "$PREFIX/var/log/netdata" "$PREFIX/var/run/netdata"
 install -d -m 0755 "$CONFIG_DIR"
 install -m 0644 "$HERE/hostdata-web.env" "$CONFIG_DIR/hostdata-web.env"

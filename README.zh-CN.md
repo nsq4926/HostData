@@ -12,6 +12,7 @@
 - **页面内直接控风扇**：自动曲线编辑、手动占空比、恢复主板固件自动模式，实时显示 RPM / PWM / 温度。
 - **真正精简**：关闭或移除官方 dashboard、Netdata Cloud/ACLK、OTel、DEM、ML、StatsD、Python、Charts 以及本机不需要的插件。
 - **保留必要能力**：systemd journal 系统日志、eBPF（apps/socket/OOM，关闭 cachestat 避免大量缓存图表）、Intel 核显、NVMe、可信温度传感器、进程级资源占用。
+- **服务与端口自动发现**：自动发现主机上的 systemd 服务、Docker 容器和非 systemd 监听进程，展示监听端口；系统基础服务默认折叠，识别到 Web 页面可一键跳转。
 - **首屏加载快**：内嵌 Preact SPA 压缩后约 53 KB JavaScript + 6 KB CSS，不再下载约 49 MB 的官方 dashboard 静态资源。
 - **按本机硬件过滤**：`sensors3.conf` 过滤 NCT6793D 假传感器通道，只使用 `fan2`/`pwm2` 和可信温度源。
 
@@ -48,7 +49,7 @@ hostdata-web  （Go 单二进制，内嵌前端）
 
 - 本地未登录请求获得完整函数权限，去除 Netdata Cloud SSO 对 `processes`、`systemd-journal`、`sensors` 等函数的限制。
 - 禁用 ACLK/Cloud 线程；不构建官方 dashboard。
-- Go 采集器白名单仅保留 `intelgpu`、`nvme`、`systemdunits`；关闭 go.d 自监控图表与服务发现。
+- Go 采集器白名单仅保留 `intelgpu`、`nvme`；关闭 go.d 自监控图表与服务发现。
 - 不构建、不安装 OTEL 插件和 SNMP trap profile 生成器。
 - `debugfs.plugin` 优先读取用户配置的 `sensors3.conf`；eBPF Go 的 cachestat 默认关闭，保留 apps/socket/OOM。
 - 插件 capabilities/setuid 与文件权限遵循 Debian 包布局。
@@ -57,7 +58,7 @@ hostdata-web  （Go 单二进制，内嵌前端）
 
 ```text
 packaging/hostdata/        构建、安装、systemd 单元、配置、Token 脚本与部署文档
-src/hostdata-web/          Go 网关（main.go、netdata.go、fan.go、static.go）
+src/hostdata-web/          Go 网关（main.go、netdata.go、services.go、fan.go、static.go）
   ui/                      Preact + Vite + uPlot 中文前端
 src/collectors/...         Netdata 源码定制补丁
 src/web/api/web_api.c      本地免登录函数访问

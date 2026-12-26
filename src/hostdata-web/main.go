@@ -51,6 +51,7 @@ type App struct {
 	nd  *Netdata
 	cc  *Cooler
 	ui  *UI
+	svc *ServiceDiscovery
 }
 
 func main() {
@@ -59,6 +60,7 @@ func main() {
 		cfg: cfg,
 		nd:  NewNetdata(cfg.NetdataURL),
 		cc:  NewCooler(cfg.CoolerURL, cfg.CoolerTokenFile),
+		svc: NewServiceDiscovery(),
 	}
 	ui, err := NewUI(cfg.StaticDir)
 	if err != nil {
@@ -71,6 +73,7 @@ func main() {
 	mux.HandleFunc("GET /api/host/catalog", app.handleCatalog)
 	mux.HandleFunc("GET /api/host/data", app.handleHostData)
 	mux.HandleFunc("GET /api/host/processes", app.handleProcesses)
+	mux.HandleFunc("GET /api/host/services", app.handleServices)
 	mux.HandleFunc("POST /api/host/function", app.handleHostFunction)
 	mux.HandleFunc("GET /api/fan/overview", app.handleFanOverview)
 	mux.HandleFunc("GET /api/fan/profiles", app.handleFanProfiles)
@@ -116,7 +119,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func shouldLogRequest(path string) bool {
 	switch path {
-	case "/api/health", "/api/host/catalog", "/api/host/data", "/api/host/processes",
+	case "/api/health", "/api/host/catalog", "/api/host/data", "/api/host/processes", "/api/host/services",
 		"/api/fan/overview", "/api/fan/events":
 		return false
 	}
