@@ -161,6 +161,11 @@ func (d *ServiceDiscovery) buildSnapshot() *servicesSnapshot {
 	buildCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	services := d.discover(buildCtx)
+	if buildCtx.Err() != nil {
+		if snap := d.currentSnapshot(); snap != nil {
+			return snap
+		}
+	}
 	snap := &servicesSnapshot{services: services, generated: time.Now()}
 	d.mu.Lock()
 	d.snap = snap
@@ -336,53 +341,58 @@ func (d *ServiceDiscovery) discover(ctx context.Context) []ServiceInfo {
 }
 
 func resolveListenerTarget(pids []int, procs map[int]procInfo, services map[string]*ServiceInfo, dockerByID map[string]*ServiceInfo, hasContainers bool) *ServiceInfo {
-	for _, pid := range pids {
-		info := procs[pid]
-		if info.ContainerID != "" {
-			if svc := dockerByID[info.ContainerID]; svc != nil {
-				return svc
+	for pass := 0; pass < 2; pass++ {
+		for _, pid := range pids {
+			info := procs[pid]
+			if pass == 0 && len(pids) > 1 && info.Comm == "systemd" {
+				continue
 			}
-		}
-		if info.Comm == "docker-proxy" && hasContainers {
-			continue
-		}
-		if info.Unit != "" {
-			if svc := services["systemd:"+info.Unit]; svc != nil {
-				return svc
+			if info.ContainerID != "" {
+				if svc := dockerByID[info.ContainerID]; svc != nil {
+					return svc
+				}
 			}
-			if strings.HasSuffix(info.Unit, ".service") {
-				id := "systemd:" + info.Unit
-				svc := &ServiceInfo{
-					ID:       id,
-					Name:     serviceDisplayName(info.Unit, ""),
-					Kind:     "systemd",
-					Category: serviceCategory(info.Unit),
-					State:    "active",
-					Unit:     info.Unit,
-					Enabled:  true,
+			if info.Comm == "docker-proxy" && hasContainers {
+				continue
+			}
+			if info.Unit != "" {
+				if svc := services["systemd:"+info.Unit]; svc != nil {
+					return svc
+				}
+				if strings.HasSuffix(info.Unit, ".service") {
+					id := "systemd:" + info.Unit
+					svc := &ServiceInfo{
+						ID:       id,
+						Name:     serviceDisplayName(info.Unit, ""),
+						Kind:     "systemd",
+						Category: serviceCategory(info.Unit),
+						State:    "active",
+						Unit:     info.Unit,
+						Enabled:  true,
+					}
+					services[id] = svc
+					return svc
+				}
+			}
+			comm := info.Comm
+			if comm == "" {
+				comm = "unknown"
+			}
+			id := "process:" + comm
+			svc := services[id]
+			if svc == nil {
+				svc = &ServiceInfo{
+					ID:          id,
+					Name:        comm,
+					Kind:        "process",
+					Category:    processCategory(comm),
+					State:       "active",
+					Description: "独立进程",
 				}
 				services[id] = svc
-				return svc
 			}
+			return svc
 		}
-		comm := info.Comm
-		if comm == "" {
-			comm = "unknown"
-		}
-		id := "process:" + comm
-		svc := services[id]
-		if svc == nil {
-			svc = &ServiceInfo{
-				ID:          id,
-				Name:        comm,
-				Kind:        "process",
-				Category:    processCategory(comm),
-				State:       "active",
-				Description: "独立进程",
-			}
-			services[id] = svc
-		}
-		return svc
 	}
 	return nil
 }
@@ -928,6 +938,7 @@ func (d *ServiceDiscovery) probeServices(ctx context.Context, services []Service
 		pending = append(pending, t)
 	}
 	var mu sync.Mutex
+	valid := make(map[string]bool, len(pending))
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	for _, t := range pending {
@@ -937,20 +948,24 @@ func (d *ServiceDiscovery) probeServices(ctx context.Context, services []Service
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
-				mu.Lock()
-				results[t.key] = probeResult{}
-				mu.Unlock()
 				return
 			}
 			defer func() { <-sem }()
 			res := d.probeWeb(ctx, t.addr, t.port)
+			if ctx.Err() != nil {
+				return
+			}
 			mu.Lock()
 			results[t.key] = res
+			valid[t.key] = true
 			mu.Unlock()
 		}(t)
 	}
 	wg.Wait()
 	for _, t := range pending {
+		if !valid[t.key] {
+			continue
+		}
 		d.probes[t.key] = probeCacheEntry{result: results[t.key], at: now}
 	}
 	for k, entry := range d.probes {

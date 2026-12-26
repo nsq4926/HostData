@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"reflect"
 	"strings"
@@ -553,6 +554,14 @@ func TestResolveListenerTarget(t *testing.T) {
 			},
 			wantID: "systemd:app.service",
 		},
+		"user systemd manager skipped in favor of user service pid": {
+			pids:  []int{1020, 500},
+			procs: map[int]procInfo{1020: {Comm: "systemd"}, 500: {Comm: "app", Unit: "app.service"}},
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				services["systemd:app.service"] = &ServiceInfo{ID: "systemd:app.service", Kind: "systemd"}
+			},
+			wantID: "systemd:app.service",
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -568,5 +577,21 @@ func TestResolveListenerTarget(t *testing.T) {
 				t.Fatalf("resolveListenerTarget() = %q, want %q", gotID, tc.wantID)
 			}
 		})
+	}
+}
+
+func TestProbeCacheSkipsCanceledContext(t *testing.T) {
+	d := NewServiceDiscovery()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	services := []ServiceInfo{{
+		ID: "test",
+		Ports: []ServicePort{
+			{Proto: "tcp", Address: "127.0.0.1", Port: 65000},
+		},
+	}}
+	d.probeServices(ctx, services)
+	if len(d.probes) != 0 {
+		t.Fatalf("probeServices cached %d results for canceled context, want 0", len(d.probes))
 	}
 }
