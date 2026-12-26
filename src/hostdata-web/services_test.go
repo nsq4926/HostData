@@ -96,6 +96,9 @@ func TestParseCgroupPath(t *testing.T) {
 		"system service":   {path: "/system.slice/coolercontrold.service", unit: "coolercontrold.service"},
 		"docker container": {path: "/system.slice/docker-" + cid + ".scope", cid: cid},
 		"user service":     {path: "/user.slice/user-1000.slice/user@1000.service/app.slice/syncthing.service", unit: "syncthing.service"},
+		"user app scope":   {path: "/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.gnome.Terminal-123.scope"},
+		"user init scope":  {path: "/user.slice/user-1000.slice/user@1000.service/init.scope"},
+		"user manager":     {path: "/user.slice/user-1000.slice/user@1000.service"},
 		"docker daemon":    {path: "/system.slice/docker.service", unit: "docker.service"},
 		"init scope":       {path: "/init.scope"},
 		"session scope":    {path: "/system.slice/session-1.scope"},
@@ -161,24 +164,30 @@ func TestParseCgroupText(t *testing.T) {
 
 func TestIsSystemService(t *testing.T) {
 	tests := map[string]bool{
-		"systemd-journald.service":   true,
-		"dbus.service":               true,
-		"NetworkManager.service":     true,
-		"wpa_supplicant.service":     true,
-		"ssh.service":                true,
-		"cups.service":               true,
-		"getty@tty1.service":         true,
-		"user@1000.service":          true,
-		"hostdata.service":           false,
-		"hostdata-web.service":       false,
-		"coolercontrold.service":     false,
-		"AdGuardHome.service":        false,
-		"mihomo.service":             false,
-		"tailscaled.service":         false,
-		"smbd.service":               false,
-		"xrdp.service":               false,
-		"docker.service":             false,
-		"wifi-powersave-off.service": false,
+		"systemd-journald.service":    true,
+		"dbus.service":                true,
+		"NetworkManager.service":      true,
+		"wpa_supplicant.service":      true,
+		"ssh.service":                 true,
+		"cups.service":                true,
+		"getty@tty1.service":          true,
+		"user@1000.service":           true,
+		"hostdata.service":            false,
+		"hostdata-web.service":        false,
+		"coolercontrold.service":      false,
+		"AdGuardHome.service":         false,
+		"mihomo.service":              false,
+		"tailscaled.service":          false,
+		"smbd.service":                false,
+		"xrdp.service":                false,
+		"docker.service":              false,
+		"wifi-powersave-off.service":  false,
+		"rsyslog.service":             true,
+		"chrony.service":              true,
+		"bluetooth.service":           true,
+		"snapd.service":               true,
+		"unattended-upgrades.service": true,
+		"caddy.service":               false,
 	}
 	for unit, want := range tests {
 		t.Run(unit, func(t *testing.T) {
@@ -286,6 +295,36 @@ func TestServiceURL(t *testing.T) {
 		},
 		"not web": {
 			port:    ServicePort{Proto: "tcp", Address: "0.0.0.0", Port: 22},
+			reqHost: "192.168.3.2",
+			want:    "",
+		},
+		"ipv4 wildcard with remote ipv6 host": {
+			port:    ServicePort{Proto: "tcp", Address: "0.0.0.0", Port: 3000, Web: true, Scheme: "http"},
+			reqHost: "[fd7a::1]:80",
+			want:    "",
+		},
+		"ipv4 wildcard with loopback ipv6 request": {
+			port:    ServicePort{Proto: "tcp", Address: "0.0.0.0", Port: 3000, Web: true, Scheme: "http"},
+			reqHost: "[::1]:80",
+			want:    "http://127.0.0.1:3000/",
+		},
+		"ipv6 wildcard dual-stack with ipv4 host": {
+			port:    ServicePort{Proto: "tcp", Address: "::", Port: 3000, Web: true, Scheme: "http"},
+			reqHost: "192.168.3.2",
+			want:    "http://192.168.3.2:3000/",
+		},
+		"ipv6 loopback with ipv4 loopback request": {
+			port:    ServicePort{Proto: "tcp", Address: "::1", Port: 8080, Web: true, Scheme: "http"},
+			reqHost: "127.0.0.1:80",
+			want:    "http://[::1]:8080/",
+		},
+		"ipv4 loopback with ipv6 loopback request": {
+			port:    ServicePort{Proto: "tcp", Address: "127.0.0.1", Port: 631, Web: true, Scheme: "http"},
+			reqHost: "[::1]:80",
+			want:    "http://127.0.0.1:631/",
+		},
+		"ipv6 loopback skipped from lan": {
+			port:    ServicePort{Proto: "tcp", Address: "::1", Port: 8080, Web: true, Scheme: "http"},
 			reqHost: "192.168.3.2",
 			want:    "",
 		},
@@ -425,6 +464,108 @@ func TestRequestHostname(t *testing.T) {
 		t.Run(in, func(t *testing.T) {
 			if got := requestHostname(in); got != want {
 				t.Fatalf("requestHostname(%q) = %q, want %q", in, got, want)
+			}
+		})
+	}
+}
+
+func TestSortListenerPIDs(t *testing.T) {
+	tests := map[string]struct {
+		in   []int
+		want []int
+	}{
+		"pid 1 last":   {in: []int{1, 500, 20}, want: []int{20, 500, 1}},
+		"numeric sort": {in: []int{300, 20, 100}, want: []int{20, 100, 300}},
+		"only pid 1":   {in: []int{1}, want: []int{1}},
+		"empty":        {in: nil, want: nil},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			in := append([]int(nil), tc.in...)
+			sortListenerPIDs(in)
+			if !reflect.DeepEqual(in, tc.want) {
+				t.Fatalf("sortListenerPIDs(%v) = %v, want %v", tc.in, in, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveListenerTarget(t *testing.T) {
+	const cid = "9c9c4b782d5bb008dcd28d53380d6b14ae5d3f669f5e0e3df0a12f1e5268a912"
+	tests := map[string]struct {
+		pids          []int
+		procs         map[int]procInfo
+		hasContainers bool
+		setup         func(map[string]*ServiceInfo, map[string]*ServiceInfo)
+		wantID        string
+	}{
+		"docker proxy in docker service skipped when containers known": {
+			pids:          []int{100},
+			procs:         map[int]procInfo{100: {Comm: "docker-proxy", Unit: "docker.service"}},
+			hasContainers: true,
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				services["systemd:docker.service"] = &ServiceInfo{ID: "systemd:docker.service", Kind: "systemd"}
+			},
+			wantID: "",
+		},
+		"docker proxy attaches to docker service without container api": {
+			pids:          []int{100},
+			procs:         map[int]procInfo{100: {Comm: "docker-proxy", Unit: "docker.service"}},
+			hasContainers: false,
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				services["systemd:docker.service"] = &ServiceInfo{ID: "systemd:docker.service", Kind: "systemd"}
+			},
+			wantID: "systemd:docker.service",
+		},
+		"container cgroup wins": {
+			pids:  []int{100},
+			procs: map[int]procInfo{100: {Comm: "syncthing", ContainerID: cid}},
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				docker[cid] = &ServiceInfo{ID: "docker:9c9c4b782d5b", Kind: "docker"}
+			},
+			wantID: "docker:9c9c4b782d5b",
+		},
+		"systemd unit wins": {
+			pids:  []int{100},
+			procs: map[int]procInfo{100: {Comm: "coolercontrold", Unit: "coolercontrold.service"}},
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				services["systemd:coolercontrold.service"] = &ServiceInfo{ID: "systemd:coolercontrold.service", Kind: "systemd"}
+			},
+			wantID: "systemd:coolercontrold.service",
+		},
+		"unknown user process falls back to process group": {
+			pids:   []int{100},
+			procs:  map[int]procInfo{100: {Comm: "node"}},
+			setup:  func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {},
+			wantID: "process:node",
+		},
+		"nested user service creates synthetic unit": {
+			pids:   []int{100},
+			procs:  map[int]procInfo{100: {Comm: "syncthing", Unit: "syncthing.service"}},
+			setup:  func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {},
+			wantID: "systemd:syncthing.service",
+		},
+		"pid 1 skipped in favor of later service pid": {
+			pids:  []int{100, 1},
+			procs: map[int]procInfo{100: {Comm: "app", Unit: "app.service"}, 1: {Comm: "systemd"}},
+			setup: func(services map[string]*ServiceInfo, docker map[string]*ServiceInfo) {
+				services["systemd:app.service"] = &ServiceInfo{ID: "systemd:app.service", Kind: "systemd"}
+			},
+			wantID: "systemd:app.service",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			services := make(map[string]*ServiceInfo)
+			docker := make(map[string]*ServiceInfo)
+			tc.setup(services, docker)
+			got := resolveListenerTarget(tc.pids, tc.procs, services, docker, tc.hasContainers)
+			gotID := ""
+			if got != nil {
+				gotID = got.ID
+			}
+			if gotID != tc.wantID {
+				t.Fatalf("resolveListenerTarget() = %q, want %q", gotID, tc.wantID)
 			}
 		})
 	}

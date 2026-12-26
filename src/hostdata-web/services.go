@@ -41,7 +41,7 @@ type ServiceInfo struct {
 	Unit        string        `json:"unit,omitempty"`
 	Description string        `json:"description,omitempty"`
 	Enabled     bool          `json:"enabled"`
-	PIDs        []int         `json:"pids,omitempty"`
+	PIDs        []int         `json:"-"`
 	Ports       []ServicePort `json:"ports,omitempty"`
 	WebURL      string        `json:"web_url,omitempty"`
 }
@@ -72,10 +72,12 @@ type ServiceDiscovery struct {
 	probeTTL     time.Duration
 	client       *http.Client
 	httpsClient  *http.Client
+	dockerClient *http.Client
 
-	mu     sync.Mutex
-	snap   *servicesSnapshot
-	probes map[string]probeCacheEntry
+	mu      sync.Mutex
+	buildMu sync.Mutex
+	snap    *servicesSnapshot
+	probes  map[string]probeCacheEntry
 }
 
 func NewServiceDiscovery() *ServiceDiscovery {
@@ -86,7 +88,7 @@ func NewServiceDiscovery() *ServiceDiscovery {
 		DialContext:     (&net.Dialer{Timeout: 300 * time.Millisecond}).DialContext,
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}
-	return &ServiceDiscovery{
+	d := &ServiceDiscovery{
 		dockerSocket: "/var/run/docker.sock",
 		ttl:          10 * time.Second,
 		probeTTL:     2 * time.Minute,
@@ -102,21 +104,73 @@ func NewServiceDiscovery() *ServiceDiscovery {
 		},
 		probes: make(map[string]probeCacheEntry),
 	}
+	d.dockerClient = &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var dialer net.Dialer
+				return dialer.DialContext(ctx, "unix", d.dockerSocket)
+			},
+		},
+		Timeout: 2 * time.Second,
+	}
+	return d
 }
 
 func (d *ServiceDiscovery) Services(ctx context.Context, host string) ServicesResponse {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	snap := d.snap
+	d.mu.Unlock()
 
-	if d.snap == nil || time.Since(d.snap.generated) >= d.ttl {
-		buildCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		services := d.discover(buildCtx)
-		cancel()
-		d.snap = &servicesSnapshot{services: services, generated: time.Now()}
+	if snap == nil {
+		snap = d.refreshSync()
+	} else if time.Since(snap.generated) >= d.ttl {
+		d.refreshAsync()
 	}
+	return responseFromSnapshot(snap, host)
+}
 
-	out := make([]ServiceInfo, 0, len(d.snap.services))
-	for _, s := range d.snap.services {
+func (d *ServiceDiscovery) refreshSync() *servicesSnapshot {
+	d.buildMu.Lock()
+	defer d.buildMu.Unlock()
+	if snap := d.currentSnapshot(); snap != nil && time.Since(snap.generated) < d.ttl {
+		return snap
+	}
+	return d.buildSnapshot()
+}
+
+func (d *ServiceDiscovery) refreshAsync() {
+	if !d.buildMu.TryLock() {
+		return
+	}
+	go func() {
+		defer d.buildMu.Unlock()
+		if snap := d.currentSnapshot(); snap != nil && time.Since(snap.generated) < d.ttl {
+			return
+		}
+		d.buildSnapshot()
+	}()
+}
+
+func (d *ServiceDiscovery) currentSnapshot() *servicesSnapshot {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.snap
+}
+
+func (d *ServiceDiscovery) buildSnapshot() *servicesSnapshot {
+	buildCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	services := d.discover(buildCtx)
+	snap := &servicesSnapshot{services: services, generated: time.Now()}
+	d.mu.Lock()
+	d.snap = snap
+	d.mu.Unlock()
+	return snap
+}
+
+func responseFromSnapshot(snap *servicesSnapshot, host string) ServicesResponse {
+	out := make([]ServiceInfo, 0, len(snap.services))
+	for _, s := range snap.services {
 		ns := s
 		ns.Ports = make([]ServicePort, len(s.Ports))
 		copy(ns.Ports, s.Ports)
@@ -133,7 +187,7 @@ func (d *ServiceDiscovery) Services(ctx context.Context, host string) ServicesRe
 		}
 		out = append(out, ns)
 	}
-	return ServicesResponse{Generated: d.snap.generated.Unix(), Services: out}
+	return ServicesResponse{Generated: snap.generated.Unix(), Services: out}
 }
 
 type systemdUnit struct {
@@ -227,11 +281,6 @@ func (d *ServiceDiscovery) discover(ctx context.Context) []ServiceInfo {
 			State:       dockerState(c.State),
 			Description: c.Image,
 		}
-		if project := c.Labels["com.docker.compose.project"]; project != "" {
-			if service := c.Labels["com.docker.compose.service"]; service != "" {
-				svc.Description = fmt.Sprintf("%s · %s/%s", c.Image, project, service)
-			}
-		}
 		for _, p := range c.Ports {
 			if p.PublicPort <= 0 {
 				continue
@@ -264,59 +313,7 @@ func (d *ServiceDiscovery) discover(ctx context.Context) []ServiceInfo {
 	procs := readProcessInfos(pids)
 
 	for _, l := range listeners {
-		var target *ServiceInfo
-		for _, pid := range l.PIDs {
-			info := procs[pid]
-			if info.ContainerID != "" {
-				if svc := dockerByID[info.ContainerID]; svc != nil {
-					target = svc
-					break
-				}
-			}
-			if info.Unit != "" {
-				if svc := services["systemd:"+info.Unit]; svc != nil {
-					target = svc
-					break
-				}
-				if strings.HasSuffix(info.Unit, ".service") {
-					id := "systemd:" + info.Unit
-					svc := &ServiceInfo{
-						ID:       id,
-						Name:     serviceDisplayName(info.Unit, ""),
-						Kind:     "systemd",
-						Category: serviceCategory(info.Unit),
-						State:    "active",
-						Unit:     info.Unit,
-						Enabled:  true,
-					}
-					services[id] = svc
-					target = svc
-					break
-				}
-			}
-			if info.Comm == "docker-proxy" && len(containers) > 0 {
-				continue
-			}
-			comm := info.Comm
-			if comm == "" {
-				comm = "unknown"
-			}
-			id := "process:" + comm
-			svc := services[id]
-			if svc == nil {
-				svc = &ServiceInfo{
-					ID:          id,
-					Name:        comm,
-					Kind:        "process",
-					Category:    processCategory(comm),
-					State:       "active",
-					Description: "独立进程",
-				}
-				services[id] = svc
-			}
-			target = svc
-			break
-		}
+		target := resolveListenerTarget(l.PIDs, procs, services, dockerByID, len(containers) > 0)
 		if target == nil {
 			continue
 		}
@@ -333,9 +330,61 @@ func (d *ServiceDiscovery) discover(ctx context.Context) []ServiceInfo {
 		list = append(list, *svc)
 	}
 
-	d.probeServices(list)
+	d.probeServices(ctx, list)
 	sortServices(list)
 	return list
+}
+
+func resolveListenerTarget(pids []int, procs map[int]procInfo, services map[string]*ServiceInfo, dockerByID map[string]*ServiceInfo, hasContainers bool) *ServiceInfo {
+	for _, pid := range pids {
+		info := procs[pid]
+		if info.ContainerID != "" {
+			if svc := dockerByID[info.ContainerID]; svc != nil {
+				return svc
+			}
+		}
+		if info.Comm == "docker-proxy" && hasContainers {
+			continue
+		}
+		if info.Unit != "" {
+			if svc := services["systemd:"+info.Unit]; svc != nil {
+				return svc
+			}
+			if strings.HasSuffix(info.Unit, ".service") {
+				id := "systemd:" + info.Unit
+				svc := &ServiceInfo{
+					ID:       id,
+					Name:     serviceDisplayName(info.Unit, ""),
+					Kind:     "systemd",
+					Category: serviceCategory(info.Unit),
+					State:    "active",
+					Unit:     info.Unit,
+					Enabled:  true,
+				}
+				services[id] = svc
+				return svc
+			}
+		}
+		comm := info.Comm
+		if comm == "" {
+			comm = "unknown"
+		}
+		id := "process:" + comm
+		svc := services[id]
+		if svc == nil {
+			svc = &ServiceInfo{
+				ID:          id,
+				Name:        comm,
+				Kind:        "process",
+				Category:    processCategory(comm),
+				State:       "active",
+				Description: "独立进程",
+			}
+			services[id] = svc
+		}
+		return svc
+	}
+	return nil
 }
 
 func readSystemdUnits(ctx context.Context) map[string]systemdUnit {
@@ -370,9 +419,14 @@ func readSystemdUnits(ctx context.Context) map[string]systemdUnit {
 		if len(fields) < 2 {
 			continue
 		}
-		if u, ok := units[fields[0]]; ok {
-			u.FileState = fields[1]
-			units[fields[0]] = u
+		name, state := fields[0], fields[1]
+		if u, ok := units[name]; ok {
+			u.FileState = state
+			units[name] = u
+			continue
+		}
+		if (state == "enabled" || state == "enabled-runtime") && !strings.HasSuffix(name, "@.service") {
+			units[name] = systemdUnit{Name: name, Load: "loaded", Active: "inactive", Sub: "dead", FileState: state}
 		}
 	}
 	return units
@@ -436,7 +490,9 @@ func isSystemService(unit string) bool {
 		"systemd-", "user@", "getty@", "serial-getty@", "NetworkManager", "wpa_supplicant",
 		"ModemManager", "apt-daily", "alsa-", "grub-", "keyboard-setup", "console-setup",
 		"nvmf", "nvmefc", "e2scrub", "wtmpdb", "apparmor", "dbus", "kmod-", "plymouth-",
-		"user-runtime-dir@", "modprobe@", "ifupdown-pre",
+		"user-runtime-dir@", "modprobe@", "ifupdown-pre", "rsyslog", "chrony", "chronyd",
+		"bluetooth", "snapd", "unattended-upgrades", "packagekit", "thermald", "irqbalance",
+		"haveged", "rpcbind",
 	} {
 		if strings.HasPrefix(unit, prefix) {
 			return true
@@ -460,6 +516,8 @@ func serviceDisplayName(unit, description string) string {
 		return "HostData Web 网关"
 	case "coolercontrold.service":
 		return "CoolerControl 温控服务"
+	case "caddy.service":
+		return "Caddy 反向代理"
 	case "tailscaled.service":
 		return "Tailscale 组网服务"
 	case "ssh.service", "sshd.service":
@@ -658,9 +716,19 @@ func readListeners() []procListener {
 		if len(pids) == 0 {
 			continue
 		}
+		sortListenerPIDs(pids)
 		out = append(out, procListener{Proto: s.Proto, Addr: s.Addr, Port: s.Port, PIDs: pids})
 	}
 	return out
+}
+
+func sortListenerPIDs(pids []int) {
+	sort.Slice(pids, func(i, j int) bool {
+		if (pids[i] == 1) != (pids[j] == 1) {
+			return pids[j] == 1
+		}
+		return pids[i] < pids[j]
+	})
 }
 
 func mapInodePIDs(wanted map[uint64]bool) map[uint64][]int {
@@ -741,6 +809,9 @@ func parseCgroupPath(path string) (string, string) {
 			}
 		}
 		if strings.HasSuffix(seg, ".service") {
+			if strings.HasPrefix(seg, "user@") {
+				return "", ""
+			}
 			return seg, ""
 		}
 	}
@@ -760,18 +831,11 @@ func (d *ServiceDiscovery) readDockerContainers(ctx context.Context) []dockerCon
 	if _, err := os.Stat(d.dockerSocket); err != nil {
 		return nil
 	}
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", d.dockerSocket)
-		},
-	}
-	client := &http.Client{Transport: transport, Timeout: 2 * time.Second}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/json?all=1", nil)
 	if err != nil {
 		return nil
 	}
-	resp, err := client.Do(req)
+	resp, err := d.dockerClient.Do(req)
 	if err != nil {
 		return nil
 	}
@@ -825,7 +889,7 @@ func dedupeServicePorts(in []ServicePort) []ServicePort {
 	return out
 }
 
-func (d *ServiceDiscovery) probeServices(services []ServiceInfo) {
+func (d *ServiceDiscovery) probeServices(ctx context.Context, services []ServiceInfo) {
 	type target struct {
 		key  string
 		addr string
@@ -855,27 +919,45 @@ func (d *ServiceDiscovery) probeServices(services []ServiceInfo) {
 
 	now := time.Now()
 	results := make(map[string]probeResult, len(targets))
-	var mu sync.Mutex
-	sem := make(chan struct{}, 8)
-	var wg sync.WaitGroup
+	var pending []target
 	for _, t := range targets {
 		if entry, ok := d.probes[t.key]; ok && now.Sub(entry.at) < d.probeTTL {
 			results[t.key] = entry.result
 			continue
 		}
+		pending = append(pending, t)
+	}
+	var mu sync.Mutex
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, t := range pending {
 		wg.Add(1)
 		go func(t target) {
 			defer wg.Done()
-			sem <- struct{}{}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				mu.Lock()
+				results[t.key] = probeResult{}
+				mu.Unlock()
+				return
+			}
 			defer func() { <-sem }()
-			res := d.probeWeb(t.addr, t.port)
+			res := d.probeWeb(ctx, t.addr, t.port)
 			mu.Lock()
 			results[t.key] = res
-			d.probes[t.key] = probeCacheEntry{result: res, at: now}
 			mu.Unlock()
 		}(t)
 	}
 	wg.Wait()
+	for _, t := range pending {
+		d.probes[t.key] = probeCacheEntry{result: results[t.key], at: now}
+	}
+	for k, entry := range d.probes {
+		if now.Sub(entry.at) >= d.probeTTL {
+			delete(d.probes, k)
+		}
+	}
 
 	for i := range services {
 		for j := range services[i].Ports {
@@ -890,7 +972,7 @@ func (d *ServiceDiscovery) probeServices(services []ServiceInfo) {
 	}
 }
 
-func (d *ServiceDiscovery) probeWeb(addr string, port int) probeResult {
+func (d *ServiceDiscovery) probeWeb(ctx context.Context, addr string, port int) probeResult {
 	switch port {
 	case 22, 25, 53, 110, 139, 143, 389, 445, 465, 587, 993, 995, 3306, 3389, 5432, 6379, 21027, 22000, 41641:
 		return probeResult{}
@@ -902,7 +984,7 @@ func (d *ServiceDiscovery) probeWeb(addr string, port int) probeResult {
 			hosts = append(hosts, "::1")
 		}
 	} else {
-		hosts = append(hosts, strings.TrimSuffix(addr, "%"))
+		hosts = append(hosts, stripZone(addr))
 	}
 	schemes := []string{"http"}
 	if port == 443 || port == 8443 || port == 9443 {
@@ -915,7 +997,7 @@ func (d *ServiceDiscovery) probeWeb(addr string, port int) probeResult {
 		}
 		for _, host := range hosts {
 			u := fmt.Sprintf("%s://%s/", scheme, net.JoinHostPort(host, strconv.Itoa(port)))
-			req, err := http.NewRequest(http.MethodGet, u, nil)
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 			if err != nil {
 				continue
 			}
@@ -964,34 +1046,62 @@ func serviceURL(p ServicePort, reqHost string) string {
 	if scheme == "" {
 		scheme = "http"
 	}
+	reqName := requestHostname(reqHost)
 	host := ""
 	switch {
 	case p.Address == "0.0.0.0" || p.Address == "::" || p.Address == "*":
-		h := requestHostname(reqHost)
-		if h == "" {
-			h = "localhost"
+		if reqName == "" {
+			reqName = "localhost"
 		}
-		host = h
+		if isLoopbackHost(reqName) {
+			if p.Address == "0.0.0.0" || p.Address == "*" {
+				host = "127.0.0.1"
+			} else {
+				host = "::1"
+			}
+		} else {
+			if (p.Address == "0.0.0.0" || p.Address == "*") && hostFamily(reqName) == 6 {
+				return ""
+			}
+			host = reqName
+		}
 	case isLoopbackAddr(p.Address):
-		h := requestHostname(reqHost)
-		if !isLoopbackHost(h) {
+		if !isLoopbackHost(reqName) {
 			return ""
 		}
-		host = h
+		host = stripZone(p.Address)
 	default:
-		host = p.Address
+		host = stripZone(p.Address)
 	}
 	if host == "" {
 		return ""
 	}
-	hostPart := host
-	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
-		hostPart = "[" + host + "]"
-	}
 	if (scheme == "http" && p.Port == 80) || (scheme == "https" && p.Port == 443) {
+		hostPart := host
+		if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+			hostPart = "[" + host + "]"
+		}
 		return scheme + "://" + hostPart + "/"
 	}
-	return scheme + "://" + net.JoinHostPort(strings.Trim(hostPart, "[]"), strconv.Itoa(p.Port)) + "/"
+	return scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(p.Port)) + "/"
+}
+
+func stripZone(addr string) string {
+	if i := strings.IndexByte(addr, '%'); i >= 0 {
+		return addr[:i]
+	}
+	return addr
+}
+
+func hostFamily(host string) int {
+	ip := net.ParseIP(stripZone(host))
+	if ip == nil {
+		return 0
+	}
+	if ip.To4() != nil {
+		return 4
+	}
+	return 6
 }
 
 func requestHostname(hostport string) string {
@@ -1006,7 +1116,7 @@ func requestHostname(hostport string) string {
 }
 
 func isLoopbackAddr(addr string) bool {
-	ip := net.ParseIP(strings.TrimSuffix(addr, "%"))
+	ip := net.ParseIP(stripZone(addr))
 	return ip != nil && ip.IsLoopback()
 }
 

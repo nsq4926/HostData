@@ -11,7 +11,6 @@ import (
 	// registry imports 145 collectors and makes go.d.plugin ~200 MB.
 	_ "github.com/netdata/netdata/go/plugins/plugin/go.d/collector/intelgpu"
 	_ "github.com/netdata/netdata/go/plugins/plugin/go.d/collector/nvme"
-	_ "github.com/netdata/netdata/go/plugins/plugin/go.d/collector/systemdunits"
 )
 
 // Services are the process services that collectors of one registry share.

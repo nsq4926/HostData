@@ -74,6 +74,7 @@ if [ -d "$PREFIX/usr/lib/netdata/conf.d/go.d" ]; then
   find "$PREFIX/usr/lib/netdata/conf.d/go.d" -maxdepth 1 -type f -name '*.conf' \
     ! -name 'intelgpu.conf' ! -name 'nvme.conf' -delete
 fi
+rm -f "$PREFIX/usr/lib/netdata/conf.d/health.d/systemdunits.conf"
 
 echo "==> Installing HostData configuration"
 install -d -m 0755 "$PREFIX/etc/netdata/go.d"

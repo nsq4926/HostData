@@ -116,7 +116,7 @@ func main() {
 }
 
 func processServices(shared collector.Services, module string, isTerminal bool) []composition.ProcessService {
-	// HostData's trimmed go.d build only registers nvme, intelgpu and systemdunits.
+	// HostData's trimmed go.d build only registers nvme and intelgpu.
 	return nil
 }
 

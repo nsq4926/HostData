@@ -103,6 +103,11 @@ export function ServicesCard({ footer }) {
         {!poll.data && poll.error && (
           <div className="empty" style={{ padding: '18px' }}>服务发现失败：{poll.error}</div>
         )}
+        {poll.data && poll.error && (
+          <div className="note" style={{ color: 'var(--amber)' }}>
+            服务刷新失败，显示上次结果：{poll.error}
+          </div>
+        )}
         {poll.data && all.length === 0 && <div className="empty" style={{ padding: '18px' }}>暂无服务</div>}
         {thirdParty.map((s) => (
           <ServiceRow key={s.id} service={s} />
