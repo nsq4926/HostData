@@ -13,7 +13,8 @@
 - **真正精简**：关闭或移除官方 dashboard、Netdata Cloud/ACLK、OTel、DEM、ML、StatsD、Python、Charts 以及本机不需要的插件。
 - **保留必要能力**：systemd journal 系统日志、eBPF（apps/socket/OOM，关闭 cachestat 避免大量缓存图表）、Intel 核显、NVMe、可信温度传感器、进程级资源占用。
 - **服务与端口自动发现**：自动发现主机上的 systemd 服务、Docker 容器和非 systemd 监听进程，展示监听端口；系统基础服务默认折叠，识别到 Web 页面可一键跳转。
-- **首屏加载快**：内嵌 Preact SPA 压缩后约 53 KB JavaScript + 6 KB CSS，不再下载约 49 MB 的官方 dashboard 静态资源。
+- **进程分组与移动端适配**：进程页按软件/服务、Docker 容器和内核线程归组，支持分组展开/收起、同指标排序、按组或成员搜索和进程详情；关键服务卡片固定高度并在卡片内滚动；总览、风扇控制、进程、硬件与存储、系统日志五个页面均适配 360px 起的手机屏幕，侧栏切换为抽屉。
+- **首屏加载快**：内嵌 Preact SPA 压缩后约 54.5 KB JavaScript + 7.8 KB CSS，不再下载约 49 MB 的官方 dashboard 静态资源。
 - **按本机硬件过滤**：`sensors3.conf` 过滤 NCT6793D 假传感器通道，只使用 `fan2`/`pwm2` 和可信温度源。
 
 ## 参考主机实测数据
@@ -22,7 +23,7 @@
 |---|---:|---:|
 | 图表总数 | 3,003 | 约 1,000 |
 | `/api/v1/charts` 数据量 | 4.2 MB | 约 1.3 MB |
-| Dashboard 前端 | 解压后约 49 MB（gzip 约 9.9 MB） | gzip 合计约 59 KB |
+| Dashboard 前端 | 解压后约 49 MB（gzip 约 9.9 MB） | gzip 合计约 62 KB |
 | 插件二进制 | 约 417 MB | 安装目录约 219 MB |
 | 已启用插件 | 20+ | 9 个必要插件 |
 
@@ -58,7 +59,7 @@ hostdata-web  （Go 单二进制，内嵌前端）
 
 ```text
 packaging/hostdata/        构建、安装、systemd 单元、配置、Token 脚本与部署文档
-src/hostdata-web/          Go 网关（main.go、netdata.go、services.go、fan.go、static.go）
+src/hostdata-web/          Go 网关（main.go、netdata.go、services.go、processes.go、fan.go、static.go）
   ui/                      Preact + Vite + uPlot 中文前端
 src/collectors/...         Netdata 源码定制补丁
 src/web/api/web_api.c      本地免登录函数访问

@@ -8,7 +8,7 @@ HostData 是在 Netdata 2.13 基础上裁剪的本地监控与 CoolerControl 温
 |---|---|---|
 | 精简 Netdata Agent | `/opt/hostdata/usr/sbin/netdata` | 无官方 dashboard、无 Netdata Cloud/ACLK、无登录限制；仅监听 `127.0.0.1:29999` |
 | HostData Web 网关 | `/opt/hostdata/usr/sbin/hostdata-web` | Go 单二进制，内嵌中文前端；直接监听 `:80`，同源代理 Netdata API 与 CoolerControl API |
-| 中文前端 | 嵌入 `hostdata-web` | 总览、风扇控制、进程、硬件与存储、系统日志；自动发现服务与监听端口；JS ~53 KB gzip、CSS ~6 KB gzip |
+| 中文前端 | 嵌入 `hostdata-web` | 总览、风扇控制、进程、硬件与存储、系统日志；自动发现服务与监听端口；进程分组与移动端适配；JS ~54.5 KB gzip、CSS ~7.8 KB gzip |
 | CoolerControl 后端 | 系统已有 `coolercontrold.service` | **仅作为内部风扇控制后端**，监听 `127.0.0.1:11987`，没有对外独立 Web 入口；是唯一的 PWM 写入者 |
 
 旧方案的 Caddy、旧 Netdata（含插件、配置、数据、apt 源）和静态门户已全部清除；CoolerControl 只保留守护进程后端，其独立 UI 不再对外暴露。
@@ -51,6 +51,13 @@ sudo ./packaging/hostdata/install.sh --start
 - 自动发现 systemd 服务、Docker 容器（含 host 网络端口）和非 systemd 监听进程；
 - 展示 TCP/UDP 监听端口，系统基础服务默认隐藏、可展开；
 - 轻量 HTTP 探测识别有 Web 页面的服务，点击服务名或端口直接跳转；仅回环监听的服务不会生成局域网不可达链接。
+
+## 进程分组、定高服务卡片与移动端
+
+- `GET /api/host/processes` 在原有进程字段基础上返回 `group_key`、`group_name`、`group_kind`、`unit`；网关读取 `/proc/<pid>/cgroup`，按 systemd 单元/软件家族（HostData、Samba、Docker、xrdp、CUPS 等）、Docker 容器、内核线程归组，其余按可执行文件归组；分组规则由 `src/hostdata-web/processes_test.go` 覆盖。
+- 进程页按组折叠展示，组行聚合 CPU/内存/磁盘/线程，支持展开/收起、展开全部、六种排序、按组名或成员搜索，以及进程详情展开；搜索时自动展开命中分组。
+- 总览页与日志页的“关键服务”卡片固定内容区高度（桌面 `404px`，≤680px 为 `360px`，≤520px 为 `340px`），超出时在卡片内部纵向滚动，系统服务展开/收起同样在滚动区内完成。
+- 五个页面适配 360–430px 手机宽度：≤1024px 侧栏变抽屉并带遮罩，≤760px 进程与日志行卡片化，≤680px 图表降高、统计/温度卡片两列，风扇曲线编辑器在窄屏可横向滑动并支持触控拖动圆点。
 
 ## 风扇 Token（已配置）
 

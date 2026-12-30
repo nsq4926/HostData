@@ -83,8 +83,8 @@ export function ServicesCard({ footer }) {
   const system = all.filter((s) => s.category === 'system');
 
   return (
-    <div className="card">
-      <div className="card-header" style={{ flexWrap: 'wrap' }}>
+    <div className="card services-card">
+      <div className="card-header services-header">
         <h3>关键服务</h3>
         <span className="sub">{thirdParty.length} 个第三方服务</span>
         {system.length > 0 && (
@@ -98,7 +98,7 @@ export function ServicesCard({ footer }) {
           </button>
         )}
       </div>
-      <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="svc-scroll" tabIndex={0} aria-label="关键服务列表，可滚动查看">
         {!poll.data && !poll.error && <div className="empty" style={{ padding: '18px' }}>正在发现服务…</div>}
         {!poll.data && poll.error && (
           <div className="empty" style={{ padding: '18px' }}>服务发现失败：{poll.error}</div>

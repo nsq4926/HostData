@@ -54,6 +54,20 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     let alive = true;
     getCatalog()
       .then((c) => {
@@ -98,6 +112,14 @@ export function App() {
             <div className="brand-name">HostData</div>
             <div className="brand-sub">主机监控 · 温控中心</div>
           </div>
+          <button
+            type="button"
+            className="icon-btn sidebar-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="关闭菜单"
+          >
+            <Icon name="close" size={16} />
+          </button>
         </div>
         <div className="nav-label">监控与控制</div>
         <nav className="nav">
@@ -157,18 +179,7 @@ export function App() {
         </header>
         <main className="content">{page}</main>
       </div>
-      {sidebarOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 35,
-            background: 'rgba(0,0,0,0.45)',
-            backdropFilter: 'blur(2px)',
-          }}
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      {sidebarOpen && <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />}
       <ToastHost toasts={toasts} dismiss={(id) => setToasts((list) => list.filter((t) => t.id !== id))} />
     </div>
   );

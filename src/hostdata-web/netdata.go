@@ -753,8 +753,8 @@ func (a *App) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 80
 	}
-	if limit > 500 {
-		limit = 500
+	if limit > 2000 {
+		limit = 2000
 	}
 
 	raw, status, err := a.nd.Function(r.Context(), "processes", []byte("{}"), 15*time.Second)
@@ -768,9 +768,9 @@ func (a *App) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var env struct {
-		Status       int `json:"status"`
-		Data         json.RawMessage
-		Columns      map[string]struct {
+		Status  int `json:"status"`
+		Data    json.RawMessage
+		Columns map[string]struct {
 			Index int    `json:"index"`
 			Name  string `json:"name"`
 			Type  string `json:"type"`
@@ -811,38 +811,12 @@ func (a *App) handleProcesses(w http.ResponseWriter, r *http.Request) {
 		return row[i]
 	}
 
-	type procRow struct {
-		PID        int     `json:"pid"`
-		Cmd        string  `json:"cmd"`
-		Name       string  `json:"name"`
-		CmdLine    string  `json:"cmdline,omitempty"`
-		Category   string  `json:"category,omitempty"`
-		User       string  `json:"user,omitempty"`
-		CPU        float64 `json:"cpu"`
-		UserCPU    float64 `json:"user_cpu"`
-		SysCPU     float64 `json:"sys_cpu"`
-		MemPct     float64 `json:"mem_pct"`
-		Resident   float64 `json:"resident"`
-		Virtual    float64 `json:"virtual"`
-		Shared     float64 `json:"shared"`
-		Swap       float64 `json:"swap"`
-		DiskRead   float64 `json:"disk_read"`
-		DiskWrite  float64 `json:"disk_write"`
-		PhysRead   float64 `json:"phys_read"`
-		PhysWrite  float64 `json:"phys_write"`
-		Threads    float64 `json:"threads"`
-		Processes  float64 `json:"processes"`
-		Uptime     float64 `json:"uptime"`
-		VolCtx     float64 `json:"vol_ctx"`
-		InvolCtx   float64 `json:"invol_ctx"`
-	}
-
-	out := make([]procRow, 0, len(rows))
+	out := make([]ProcRow, 0, len(rows))
 	for _, row := range rows {
 		if len(row) == 0 {
 			continue
 		}
-		pr := procRow{
+		pr := ProcRow{
 			PID:       int(toFloat(get(row, "PID"))),
 			Cmd:       toStr(get(row, "Cmd")),
 			Name:      toStr(get(row, "Name")),
@@ -877,6 +851,15 @@ func (a *App) handleProcesses(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, pr)
 	}
+	for i := range out {
+		info := classifyProcessGroup(out[i].PID, out[i].Cmd, out[i].Name, out[i].CmdLine, out[i].Category, readProcCgroup(out[i].PID))
+		out[i].GroupKey = info.Key
+		out[i].GroupName = info.Name
+		out[i].GroupKind = info.Kind
+		out[i].Unit = info.Unit
+		out[i].software = info.software
+	}
+	finalizeContainerGroups(out)
 
 	less := func(i, j int) bool { return out[i].CPU > out[j].CPU }
 	switch sortBy {

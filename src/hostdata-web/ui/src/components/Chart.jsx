@@ -2,10 +2,13 @@ import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { alpha } from '../format.js';
+import { useMediaQuery } from '../hooks.js';
 
 export function TimeChart({ series = [], height = 200, yFormat, theme = 'dark', minY, maxY, xFormat }) {
   const wrapRef = useRef(null);
   const plotRef = useRef(null);
+  const narrow = useMediaQuery('(max-width: 640px)');
+  const chartHeight = narrow ? Math.max(120, Math.min(220, Math.round(height * 0.78))) : height;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -42,7 +45,7 @@ export function TimeChart({ series = [], height = 200, yFormat, theme = 'dark', 
 
     const opts = {
       width: el.clientWidth || 600,
-      height,
+      height: chartHeight,
       padding: [10, 10, 0, 0],
       legend: { show: false },
       cursor: {
@@ -118,7 +121,7 @@ export function TimeChart({ series = [], height = 200, yFormat, theme = 'dark', 
 
     const ro = new ResizeObserver(() => {
       if (!plotRef.current || !el.clientWidth) return;
-      plotRef.current.setSize({ width: el.clientWidth, height });
+      plotRef.current.setSize({ width: el.clientWidth, height: chartHeight });
     });
     ro.observe(el);
     return () => {
@@ -128,12 +131,12 @@ export function TimeChart({ series = [], height = 200, yFormat, theme = 'dark', 
         plotRef.current = null;
       }
     };
-  }, [series, height, theme, minY, maxY, yFormat, xFormat]);
+  }, [series, chartHeight, theme, minY, maxY, yFormat, xFormat]);
 
   const valid = (series || []).filter((s) => Array.isArray(s.points) && s.points.length > 0);
   if (!valid.length) {
     return (
-      <div className="chart-empty" style={{ height: `${height}px` }}>
+      <div className="chart-empty" style={{ height: `${chartHeight}px` }}>
         暂无数据
       </div>
     );
@@ -146,14 +149,14 @@ export function TimeChart({ series = [], height = 200, yFormat, theme = 'dark', 
             <span key={i}>
               <i
                 className="legend-dot"
-                style={{ background: s.color || ['#38bdf8', '#2dd4bf', '#818cf8', '#fbbf24', '#fb7185'][i % 5] }}
+                style={{ background: s.color || ['#38bdf8', '#2dd4bf', '#818cf8', '#fbbf24', '#fb7185', '#a78bfa'][i % 6] }}
               />
               {s.label}
             </span>
           ))}
         </div>
       )}
-      <div className="chart-box" ref={wrapRef} style={{ height: `${height}px` }} />
+      <div className="chart-box" ref={wrapRef} style={{ height: `${chartHeight}px` }} />
     </div>
   );
 }

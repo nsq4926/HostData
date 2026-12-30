@@ -142,11 +142,11 @@ export function Logs() {
 
   return (
     <>
-      <div className="card card-pad">
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div className="field" style={{ flex: '1 1 280px' }}>
+      <div className="card card-pad log-filters">
+        <div className="log-filter-grid">
+          <div className="field log-search-field">
             <label>搜索日志</label>
-            <form onSubmit={submitSearch} style={{ display: 'flex', gap: '8px' }}>
+            <form onSubmit={submitSearch} className="log-search-form">
               <div className="search-box" style={{ flex: 1 }}>
                 <Icon name="search" />
                 <input
@@ -170,9 +170,9 @@ export function Logs() {
               )}
             </form>
           </div>
-          <div className="field">
+          <div className="field log-source-field">
             <label>日志来源</label>
-            <select className="select" style={{ minWidth: '180px' }} value={source} onChange={(e) => setSource(e.currentTarget.value)}>
+            <select className="select log-source-select" value={source} onChange={(e) => setSource(e.currentTarget.value)}>
               <option value="">全部来源</option>
               {sources.map((s) => (
                 <option key={s.id} value={s.id} title={s.info}>
@@ -181,9 +181,9 @@ export function Logs() {
               ))}
             </select>
           </div>
-          <div className="field">
+          <div className="field log-range-field">
             <label>时间范围</label>
-            <div className="segmented">
+            <div className="segmented log-range-seg">
               {RANGES.map((r) => (
                 <button key={r.key} className={range.key === r.key ? 'active' : ''} onClick={() => setRange(r)}>
                   {r.label}
@@ -191,25 +191,27 @@ export function Logs() {
               ))}
             </div>
           </div>
-          <div className="field">
+          <div className="field log-limit-field">
             <label>条数</label>
-            <select className="select" style={{ width: '96px' }} value={limit} onChange={(e) => setLimit(Number(e.currentTarget.value))}>
+            <select className="select log-limit-select" value={limit} onChange={(e) => setLimit(Number(e.currentTarget.value))}>
               <option value={100}>100</option>
               <option value={150}>150</option>
               <option value={300}>300</option>
               <option value={500}>500</option>
             </select>
           </div>
-          <button
-            className={`btn ${autoRefresh ? 'primary' : ''}`}
-            onClick={() => setAutoRefresh((v) => !v)}
-            title="每 5 秒自动刷新"
-          >
-            <Icon name="refresh" size={14} /> {autoRefresh ? '自动刷新中' : '自动刷新已关'}
-          </button>
-          <button className="btn" onClick={() => logsPoll.refresh()}>
-            <Icon name="refresh" size={14} /> 刷新
-          </button>
+          <div className="log-actions">
+            <button
+              className={`btn ${autoRefresh ? 'primary' : ''}`}
+              onClick={() => setAutoRefresh((v) => !v)}
+              title="每 5 秒自动刷新"
+            >
+              <Icon name="refresh" size={14} /> {autoRefresh ? '自动刷新中' : '自动刷新已关'}
+            </button>
+            <button className="btn" onClick={() => logsPoll.refresh()}>
+              <Icon name="refresh" size={14} /> 刷新
+            </button>
+          </div>
         </div>
       </div>
 
@@ -229,10 +231,12 @@ export function Logs() {
               {env?.partial ? ' · 结果已截断' : ''}
             </span>
             <div className="spacer" />
-            {env?.message && <span className="pill warn">{env.message}</span>}
+            {(env?.message?.description || env?.message?.title) && (
+              <span className="pill warn">{env.message.description || env.message.title}</span>
+            )}
             <span className="pill info">系统日志</span>
           </div>
-          <div className="log-list" style={{ maxHeight: '680px', overflow: 'auto' }}>
+          <div className="log-list log-scroll">
             {entries.length === 0 && (
               <div className="empty">
                 {logsPoll.loading ? '正在读取 journal 日志…' : '当前条件下没有日志'}
@@ -246,7 +250,7 @@ export function Logs() {
                   onClick={() => setExpanded(expanded === e.i ? null : e.i)}
                 >
                   <div className="log-time">{fmtLogTime(e.ts)}</div>
-                  <div>
+                  <div className="log-level-wrap">
                     <span className={`log-level ${e.level}`}>{levelLabel(e.level)}</span>
                   </div>
                   <div className="log-msg">
@@ -256,7 +260,7 @@ export function Logs() {
                   </div>
                 </div>
                 {expanded === e.i && (
-                  <div className="log-row" style={{ paddingTop: 0 }}>
+                  <div className="log-row log-row-fields">
                     <div className="log-fields">
                       {JSON.stringify(e.row, null, 2)}
                     </div>

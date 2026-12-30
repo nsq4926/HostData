@@ -150,8 +150,8 @@ export function Hardware({ catalog, theme }) {
         </div>
       )}
 
-      <div className="grid grid-4">
-        <div className="card stat-card" style={{ minHeight: '106px' }}>
+      <div className="grid grid-4 hw-stats">
+        <div className="card stat-card hw-stat-card">
           <div className="stat-main">
             <div className="stat-label">
               <Icon name="thermo" size={14} />
@@ -161,7 +161,7 @@ export function Hardware({ catalog, theme }) {
             <div className="stat-desc">最高 {validTemps.length ? `${Math.max(...validTemps.map((t) => t.value)).toFixed(1)}°C` : '—'}</div>
           </div>
         </div>
-        <div className="card stat-card" style={{ minHeight: '106px' }}>
+        <div className="card stat-card hw-stat-card">
           <div className="stat-main">
             <div className="stat-label">
               <Icon name="cpu" size={14} />
@@ -171,7 +171,7 @@ export function Hardware({ catalog, theme }) {
             <div className="stat-desc">封装功耗 {raplPower != null ? fmtUnits(raplPower, 'Watts') : '—'}</div>
           </div>
         </div>
-        <div className="card stat-card" style={{ minHeight: '106px' }}>
+        <div className="card stat-card hw-stat-card">
           <div className="stat-main">
             <div className="stat-label">
               <Icon name="gpu" size={14} />
@@ -181,7 +181,7 @@ export function Hardware({ catalog, theme }) {
             <div className="stat-desc">3D 负载 · {gpuFreq != null ? fmtGpuFreq(gpuFreq) : '—'} · {gpuPower != null ? fmtUnits(gpuPower, 'Watts') : '—'}</div>
           </div>
         </div>
-        <div className="card stat-card" style={{ minHeight: '106px' }}>
+        <div className="card stat-card hw-stat-card">
           <div className="stat-main">
             <div className="stat-label">
               <Icon name="disk" size={14} />
@@ -277,7 +277,7 @@ export function Hardware({ catalog, theme }) {
           </div>
           <div className="card-body">
             <TimeChart theme={theme} height={200} minY={0} maxY={100} yFormat={(v) => `${Math.round(v)}%`} series={gpuChartSeries} />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginTop: '12px' }}>
+            <div className="mini-grid mini-grid-4">
               {engines.map((e) => (
                 <div key={e.label} className="mini-metric">
                   <div className="k">{e.label}</div>
@@ -297,7 +297,7 @@ export function Hardware({ catalog, theme }) {
           </div>
           <div className="card-body">
             <TimeChart theme={theme} height={200} minY={0} yFormat={(v) => `${v.toFixed(1)}M`} series={diskChartSeries} />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginTop: '12px' }}>
+            <div className="mini-grid mini-grid-4">
               <div className="mini-metric">
                 <div className="k">读取</div>
                 <div className="v">{diskRead != null ? fmtUnits(diskRead, 'KiB/s') : '—'}</div>
@@ -329,7 +329,7 @@ export function Hardware({ catalog, theme }) {
           <span className="sub">Intel Core i7-8850H</span>
         </div>
         <div className="card-body">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
+          <div className="mini-grid mini-grid-auto">
             <div className="mini-metric">
               <div className="k">平均频率</div>
               <div className="v">{freqAvg != null ? fmtUnits(freqAvg, 'MHz') : '—'}</div>

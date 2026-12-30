@@ -479,7 +479,7 @@ export function Overview({ catalog, theme, navigate }) {
             <span className="sub">{validTemps.length} 个</span>
           </div>
           <div className="card-body">
-            <div className="temp-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(138px, 1fr))' }}>
+            <div className="temp-grid compact">
               {temps.slice(0, 12).map((t) => (
                 <div key={t.id} className={`temp-chip ${tempTone(t.value)}`}>
                   <div className="t-icon">

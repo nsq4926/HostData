@@ -88,7 +88,7 @@ function FanDial({ rpm, duty, maxDuty = 100, mode = 'firmware' }) {
   const dash = (pct / 100) * c;
   return (
     <div className="fan-dial">
-      <svg width={size} height={size}>
+      <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`}>
         <defs>
           <linearGradient id="fanGrad" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#38bdf8" />
@@ -309,8 +309,9 @@ function CurveEditor({ points, onChange, currentTemp }) {
                 onPointerDown={(e) => startDrag(i, e)}
                 onPointerEnter={() => setHover(i)}
                 onPointerLeave={() => setHover(-1)}
-                style={{ cursor: 'grab' }}
+                style={{ cursor: 'grab', touchAction: 'none' }}
               >
+                <circle cx={cx} cy={cy} r="26" fill="transparent" />
                 <circle cx={cx} cy={cy} r={active ? 15 : 12} fill="rgba(56,189,248,0.14)" />
                 <circle cx={cx} cy={cy} r={active ? 7 : 6} fill="#0b1220" stroke="#38bdf8" stroke-width="2.4" />
                 <circle cx={cx} cy={cy} r={2.2} fill="#38bdf8" />
@@ -328,8 +329,8 @@ function CurveEditor({ points, onChange, currentTemp }) {
         </svg>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px', marginBottom: '8px' }}>
-        <span style={{ fontSize: '11.5px', color: 'var(--muted)' }}>拖动圆点调整曲线，温度与占空比也可直接输入</span>
+      <div className="curve-tools">
+        <span className="curve-hint">拖动圆点调整曲线，温度与占空比也可直接输入（窄屏可左右滑动曲线）</span>
         <button className="btn sm" onClick={addPoint} disabled={sorted.length >= 10}>
           <Icon name="plus" size={13} /> 添加节点
         </button>
@@ -541,11 +542,11 @@ export function Fan({ notify }) {
         </div>
 
         <div className="card card-pad">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+          <div className="fan-temps-head">
             <div style={{ fontWeight: 650 }}>当前温度</div>
             <span style={{ fontSize: '11.5px', color: 'var(--muted)' }}>来自 {data.device?.name || 'NCT6793'} 与 CPU/NVMe</span>
           </div>
-          <div className="temp-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
+          <div className="temp-grid compact fan-temps">
             {(data.temperatures || []).map((t) => (
               <div key={`${t.device_uid}-${t.name}`} className={`temp-chip ${tempTone(t.temp)}`}>
                 <div className="t-icon">

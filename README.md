@@ -13,7 +13,8 @@ It is designed for one trusted LAN host—not as a general replacement for upstr
 - **Lightweight by construction**: official dashboard, Netdata Cloud/ACLK, OTel, DEM, ML, StatsD, Python/Charts collectors and unneeded plugins are disabled or removed.
 - **Keeps what this host needs**: systemd journal logs, eBPF (apps/socket/OOM, without cachestat chart bloat), Intel iGPU, NVMe, trusted temperatures, per-process resource usage.
 - **Automatic service and port discovery**: systemd services, Docker containers and non-systemd listeners are discovered on the host; the UI shows their ports, collapses OS system services by default, and opens detected web UIs in one click.
-- **Fast initial load**: embedded Preact SPA is ~53 KB JavaScript + ~6 KB CSS gzipped; no 49 MB dashboard bundle.
+- **Grouped processes and mobile-ready UI**: the processes page groups processes by software/service, Docker container, or kernel thread, with expandable groups, per-metric sorting, group/member search and process details. The key-services card has a fixed height and scrolls internally. All five pages (overview, fan, processes, hardware, logs) adapt from 360px phones with a drawer sidebar.
+- **Fast initial load**: embedded Preact SPA is ~54.5 KB JavaScript + ~7.8 KB CSS gzipped; no 49 MB dashboard bundle.
 - **Hardware-aware filtering**: bogus NCT6793D sensor channels are filtered by `sensors3.conf`; only `fan2`/`pwm2` and trusted temperature sources are used.
 
 ## Measured on the reference host
@@ -22,7 +23,7 @@ It is designed for one trusted LAN host—not as a general replacement for upstr
 |---|---:|---:|
 | Charts | 3,003 | ~1,000 |
 | `/api/v1/charts` payload | 4.2 MB | ~1.3 MB |
-| Dashboard frontend | ~49 MB unpacked (~9.9 MB gzip) | ~59 KB gzip total |
+| Dashboard frontend | ~49 MB unpacked (~9.9 MB gzip) | ~62 KB gzip total |
 | Plugin binaries | ~417 MB | ~219 MB install tree |
 | Installed plugins | 20+ | 9 needed plugins |
 
@@ -58,7 +59,7 @@ hostdata-web  (Go single binary, embeds UI)
 
 ```text
 packaging/hostdata/        Build, install, systemd units, configs, token setup, docs
-src/hostdata-web/          Go gateway (main.go, netdata.go, services.go, fan.go, static.go)
+src/hostdata-web/          Go gateway (main.go, netdata.go, services.go, processes.go, fan.go, static.go)
   ui/                      Preact + Vite + uPlot Chinese SPA
 src/collectors/...         Netdata fork patches
 src/web/api/web_api.c      Local no-login function access
